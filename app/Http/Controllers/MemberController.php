@@ -10,14 +10,67 @@ class MemberController extends Controller
 {
     public function index(Request $request)
     {
-        $members = Member::when($request->search, function ($query, $search) {
-            $query->where('nama', 'like', "%{$search}%")
-                  ->orWhere('nis_nim', 'like', "%{$search}%");
-        })->latest()->paginate(10)->withQueryString();
+        $search = $request->search;
+
+        $members = Member::when($search, function ($query, $search) {
+                $query->where(function ($q) use ($search) {
+                    $q->where('nama', 'like', "%{$search}%")
+                      ->orWhere('nis_nim', 'like', "%{$search}%");
+                });
+            })
+            ->latest()
+            ->paginate(10)
+            ->withQueryString();
 
         return inertia('Members/Index', [
             'members' => $members,
-            'search' => $request->search,
+            'search'  => $search,
+        ]);
+    }
+
+    /**
+     * Langkah 8 - Endpoint JSON untuk live search anggota (dipanggil oleh Axios).
+     */
+    public function search(Request $request)
+    {
+        // Kata kunci dibaca dari alamat, misalnya /members/search?q=budi
+        $kataKunci = $request->query('q', '');
+
+        // nama ATAU nis_nim yang cocok, maksimal 10 baris
+        $members = Member::where(function ($query) use ($kataKunci) {
+                $query->where('nama', 'like', "%{$kataKunci}%")
+                      ->orWhere('nis_nim', 'like', "%{$kataKunci}%");
+            })
+            ->latest()
+            ->limit(10)
+            ->get(['id', 'nama', 'nis_nim', 'no_hp', 'foto']);
+
+        // Membalas dengan JSON, bukan halaman Inertia
+        return response()->json($members);
+    }
+
+    /**
+     * Langkah 12 - Endpoint JSON untuk validasi realtime: apakah NIS/NIM masih tersedia?
+     */
+    public function cekNis(Request $request)
+    {
+        // NIS/NIM yang sedang diketik, misalnya /members/cek-nis?nis_nim=2024001
+        $nisNim = $request->query('nis_nim', '');
+
+        // abaikan = id anggota yang sedang diedit (kosong pada form tambah)
+        $abaikanId = $request->query('abaikan');
+
+        // Apakah ada anggota LAIN yang sudah memakai NIS/NIM ini?
+        $sudahDipakai = Member::where('nis_nim', $nisNim)
+            ->when($abaikanId, function ($query, $id) {
+                // Jika ada id yang diabaikan, jangan hitung anggota itu sendiri
+                $query->where('id', '!=', $id);
+            })
+            ->exists();
+
+        // Contoh balasan: {"tersedia":true}
+        return response()->json([
+            'tersedia' => ! $sudahDipakai,
         ]);
     }
 
@@ -29,10 +82,10 @@ class MemberController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'nama' => 'required|max:255',
-            'nis_nim' => 'required|max:50|unique:members',
-            'no_hp' => 'nullable|max:20',
-            'foto' => 'nullable|image|mimes:jpg,jpeg,png|max:2048',
+            'nama'    => 'required|max:255',
+            'nis_nim' => 'required|max:50|unique:members,nis_nim',
+            'no_hp'   => 'nullable|max:20',
+            'foto'    => 'nullable|image|mimes:jpg,jpeg,png|max:2048',
         ]);
 
         if ($request->hasFile('foto')) {
@@ -41,12 +94,15 @@ class MemberController extends Controller
 
         Member::create($validated);
 
-        return redirect()->route('members.index')->with('success', 'Anggota berhasil ditambahkan');
+        return redirect()->route('members.index')
+            ->with('success', 'Anggota berhasil ditambahkan');
     }
 
     public function show(Member $member)
     {
-        //
+        return inertia('Members/Show', [
+            'member' => $member,
+        ]);
     }
 
     public function edit(Member $member)
@@ -59,10 +115,10 @@ class MemberController extends Controller
     public function update(Request $request, Member $member)
     {
         $validated = $request->validate([
-            'nama' => 'required|max:255',
+            'nama'    => 'required|max:255',
             'nis_nim' => 'required|max:50|unique:members,nis_nim,' . $member->id,
-            'no_hp' => 'nullable|max:20',
-            'foto' => 'nullable|image|mimes:jpg,jpeg,png|max:2048',
+            'no_hp'   => 'nullable|max:20',
+            'foto'    => 'nullable|image|mimes:jpg,jpeg,png|max:2048',
         ]);
 
         if ($request->hasFile('foto')) {
@@ -72,13 +128,14 @@ class MemberController extends Controller
             }
             $validated['foto'] = $request->file('foto')->store('members', 'public');
         } else {
-            // Tanpa foto baru, buang kunci 'foto' agar foto lama tidak tertimpa kosong
+            // Tanpa foto baru, buang kunci 'foto' agar foto lama tidak tertimpa
             unset($validated['foto']);
         }
 
         $member->update($validated);
 
-        return redirect()->route('members.index')->with('success', 'Anggota berhasil diperbarui');
+        return redirect()->route('members.index')
+            ->with('success', 'Anggota berhasil diperbarui');
     }
 
     public function destroy(Member $member)
@@ -90,6 +147,7 @@ class MemberController extends Controller
 
         $member->delete();
 
-        return redirect()->route('members.index')->with('success', 'Anggota berhasil dihapus');
+        return redirect()->route('members.index')
+            ->with('success', 'Anggota berhasil dihapus');
     }
 }

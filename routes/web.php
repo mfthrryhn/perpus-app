@@ -25,6 +25,15 @@ Route::middleware('auth')->group(function () {
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
+    // Pertemuan 10: route AJAX (JSON) HARUS ditulis DI ATAS Route::resource,
+    // agar /books/search tidak ditangkap oleh books/{book} (method show)
+    Route::get('books/search', [BookController::class, 'search'])
+        ->name('books.search');
+    Route::get('members/search', [MemberController::class, 'search'])
+        ->name('members.search');
+    Route::get('members/cek-nis', [MemberController::class, 'cekNis'])
+        ->name('members.cek-nis');
+
     // Langkah 3: route CRUD buku (index, create, store, show, edit, update, destroy)
     Route::resource('books', BookController::class);
 

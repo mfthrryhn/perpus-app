@@ -10,14 +10,38 @@ class BookController extends Controller
     public function index(Request $request)
     {
         $books = Book::when($request->search, function ($query, $search) {
-            $query->where('judul', 'like', "%{$search}%")
+            // Dikelompokkan agar aman jika nanti ditambah kondisi where lain
+            $query->where(function ($q) use ($search) {
+                $q->where('judul', 'like', "%{$search}%")
                   ->orWhere('pengarang', 'like', "%{$search}%");
+            });
         })->latest()->paginate(10)->withQueryString();
 
         return inertia('Books/Index', [
             'books'  => $books,
             'search' => $request->search,
         ]);
+    }
+
+    /**
+     * Endpoint JSON untuk live search buku (dipanggil oleh Axios).
+     */
+    public function search(Request $request)
+    {
+        // Kata kunci dibaca dari alamat, misalnya /books/search?q=laravel
+        $kataKunci = $request->query('q', '');
+
+        // judul ATAU pengarang yang cocok, maksimal 10 baris, kolom seperlunya
+        $books = Book::where(function ($query) use ($kataKunci) {
+                $query->where('judul', 'like', "%{$kataKunci}%")
+                      ->orWhere('pengarang', 'like', "%{$kataKunci}%");
+            })
+            ->latest()
+            ->limit(10)
+            ->get(['id', 'kode_buku', 'judul', 'pengarang', 'stok']);
+
+        // Membalas dengan JSON, bukan halaman Inertia
+        return response()->json($books);
     }
 
     public function create()
