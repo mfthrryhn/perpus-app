@@ -42,6 +42,7 @@ class LoanFlowTest extends TestCase
         $this->buatBuku();
 
         $this->actingAs($user)->get('/books')->assertOk();
+        $this->actingAs($user)->get('/dashboard')->assertOk();
         $this->actingAs($user)->get('/loans')->assertOk();
         $this->actingAs($user)->get('/loans/create')->assertOk();
     }
@@ -112,5 +113,99 @@ class LoanFlowTest extends TestCase
 
         $this->assertSame(3, Loan::count());
         $this->assertSame(5, $bukuBaru->fresh()->stok);
+    }
+
+    public function test_pengembalian_tepat_waktu_tanpa_denda_dan_stok_bertambah(): void
+    {
+        $user = User::factory()->create();
+        $anggota = $this->buatAnggota();
+        $buku = $this->buatBuku(['stok' => 4]);
+
+        $loan = Loan::create([
+            'member_id' => $anggota->id,
+            'book_id' => $buku->id,
+            'tanggal_pinjam' => Carbon::today()->subDays(7),
+            'tanggal_kembali_rencana' => Carbon::today(),
+            'status' => 'dipinjam',
+        ]);
+
+        $this->actingAs($user)
+            ->patch(route('loans.kembalikan', $loan))
+            ->assertSessionHas('success');
+
+        $loan->refresh();
+
+        $this->assertSame('dikembalikan', $loan->status);
+        $this->assertSame(Carbon::today()->toDateString(), $loan->tanggal_kembali->toDateString());
+        $this->assertSame(0, $loan->denda);
+        $this->assertSame(5, $buku->fresh()->stok);
+    }
+
+    public function test_pengembalian_terlambat_lima_hari_denda_sepuluh_ribu(): void
+    {
+        $user = User::factory()->create();
+        $anggota = $this->buatAnggota();
+        $buku = $this->buatBuku(['stok' => 2]);
+
+        $loan = Loan::create([
+            'member_id' => $anggota->id,
+            'book_id' => $buku->id,
+            'tanggal_pinjam' => Carbon::today()->subDays(12),
+            'tanggal_kembali_rencana' => Carbon::today()->subDays(5),
+            'status' => 'dipinjam',
+        ]);
+
+        $this->actingAs($user)
+            ->patch(route('loans.kembalikan', $loan))
+            ->assertSessionHas('success');
+
+        $loan->refresh();
+
+        $this->assertSame('dikembalikan', $loan->status);
+        $this->assertSame(10000, $loan->denda);
+        $this->assertSame(3, $buku->fresh()->stok);
+    }
+
+    public function test_latihan_mandiri_terlambat_tiga_hari_denda_enam_ribu(): void
+    {
+        $user = User::factory()->create();
+        $anggota = $this->buatAnggota();
+        $buku = $this->buatBuku(['stok' => 1]);
+
+        $loan = Loan::create([
+            'member_id' => $anggota->id,
+            'book_id' => $buku->id,
+            'tanggal_pinjam' => Carbon::today()->subDays(10),
+            'tanggal_kembali_rencana' => Carbon::today()->subDays(3),
+            'status' => 'dipinjam',
+        ]);
+
+        $this->actingAs($user)
+            ->patch(route('loans.kembalikan', $loan))
+            ->assertSessionHas('success');
+
+        $this->assertSame(6000, $loan->fresh()->denda);
+    }
+
+    public function test_pengembalian_ganda_ditolak_dan_stok_tidak_bertambah_dua_kali(): void
+    {
+        $user = User::factory()->create();
+        $anggota = $this->buatAnggota();
+        $buku = $this->buatBuku(['stok' => 2]);
+
+        $loan = Loan::create([
+            'member_id' => $anggota->id,
+            'book_id' => $buku->id,
+            'tanggal_pinjam' => Carbon::today()->subDays(3),
+            'tanggal_kembali_rencana' => Carbon::today()->addDays(11),
+            'status' => 'dipinjam',
+        ]);
+
+        $this->actingAs($user)->patch(route('loans.kembalikan', $loan));
+        $this->actingAs($user)
+            ->patch(route('loans.kembalikan', $loan->fresh()))
+            ->assertSessionHasErrors('loan');
+
+        $this->assertSame(3, $buku->fresh()->stok);
     }
 }

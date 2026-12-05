@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\BookController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LoanController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\ProfileController;
@@ -17,9 +18,9 @@ Route::get('/', function () {
     ]);
 });
 
-Route::get('/dashboard', function () {
-    return Inertia::render('Dashboard');
-})->middleware(['auth', 'verified'])->name('dashboard');
+Route::get('/dashboard', [DashboardController::class, 'index'])
+    ->middleware(['auth', 'verified'])
+    ->name('dashboard');
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -44,6 +45,11 @@ Route::middleware('auth')->group(function () {
     // Pertemuan 11: hanya daftar, form, dan simpan peminjaman.
     // Route edit, update, dan hapus belum dibuat (pengembalian dibahas Pertemuan 12).
     Route::resource('loans', LoanController::class)->only(['index', 'create', 'store']);
+
+    // Pertemuan 12: pengembalian buku memakai PATCH karena mengubah data
+    // yang sudah ada (bukan menambah data baru).
+    Route::patch('loans/{loan}/kembalikan', [LoanController::class, 'kembalikan'])
+        ->name('loans.kembalikan');
 });
 
 require __DIR__.'/auth.php';
