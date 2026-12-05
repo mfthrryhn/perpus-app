@@ -50,6 +50,11 @@ Route::middleware('auth')->group(function () {
     // yang sudah ada (bukan menambah data baru).
     Route::patch('loans/{loan}/kembalikan', [LoanController::class, 'kembalikan'])
         ->name('loans.kembalikan');
+
+    // Pembayaran denda juga bagian dari peminjaman, jadi route-nya tetap
+    // berada di bawah loans dan tidak memakai halaman terpisah.
+    Route::patch('loans/{loan}/bayar-denda', [LoanController::class, 'bayarDenda'])
+        ->name('loans.bayar-denda');
 });
 
 require __DIR__.'/auth.php';

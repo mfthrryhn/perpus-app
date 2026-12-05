@@ -13,7 +13,7 @@ defineProps({
 
 // Mengubah angka 5000 menjadi teks "Rp5.000"
 function formatRupiah(angka) {
-    return 'Rp' + Number(angka).toLocaleString('id-ID');
+    return 'Rp5.000' + Number(angka).toLocaleString('id-ID');
 }
 </script>
 

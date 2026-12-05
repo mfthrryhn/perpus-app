@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 class Loan extends Model
@@ -55,6 +56,16 @@ class Loan extends Model
     {
         // Satu peminjaman dimiliki oleh satu anggota (kolom member_id)
         return $this->belongsTo(Member::class);
+    }
+
+    /**
+     * Satu peminjaman bisa punya satu catatan denda (tabel dendas).
+     * Namanya bukan "denda" karena "denda" sudah dipakai sebagai nama kolom
+     * angka di tabel loans, sehingga bisa tertukar.
+     */
+    public function tagihanDenda(): HasOne
+    {
+        return $this->hasOne(Denda::class);
     }
 
     /**

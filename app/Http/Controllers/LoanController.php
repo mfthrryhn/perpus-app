@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Book;
+use App\Models\Denda;
 use App\Models\Loan;
 use App\Models\Member;
 use Illuminate\Http\Request;
@@ -15,14 +16,23 @@ class LoanController extends Controller
      */
     public function index()
     {
-        // with(['member', 'book']) mengambil data anggota dan buku sekaligus,
-        // sehingga Vue dapat menampilkan nama anggota dan judul buku
-        $loans = Loan::with(['member', 'book'])
+        // with(['member', 'book', 'tagihanDenda']) mengambil data anggota,
+        // buku, dan tagihan denda sekaligus. Karena denda menjadi bagian dari
+        // peminjaman, status pembayarannya cukup ditampilkan di halaman ini.
+        $loans = Loan::with(['member', 'book', 'tagihanDenda'])
             ->orderByDesc('id')
             ->paginate(10);
 
+        // Ringkasan total denda yang belum dan sudah dibayar.
+        $totalBelumLunas = (int) Denda::where('status', 'belum_lunas')->sum('jumlah');
+        $totalLunas = (int) Denda::where('status', 'lunas')->sum('jumlah');
+
         return inertia('Loans/Index', [
             'loans' => $loans,
+            'ringkasan' => [
+                'total_belum_lunas' => $totalBelumLunas,
+                'total_lunas' => $totalLunas,
+            ],
         ]);
     }
 
@@ -126,8 +136,9 @@ class LoanController extends Controller
         $hariTerlambat = $loan->hari_terlambat;
         $denda = $loan->perkiraan_denda;
 
-        // 3. Dua pekerjaan yang harus berhasil bersama atau gagal bersama:
-        // (a) mengubah data peminjaman, (b) menambah stok buku.
+        // 3. Tiga pekerjaan yang harus berhasil bersama atau gagal bersama:
+        // (a) mengubah data peminjaman, (b) mencatat tagihan denda,
+        // (c) menambah stok buku.
         // "use ($loan, $denda)" memasukkan variabel luar ke dalam fungsi.
         DB::transaction(function () use ($loan, $denda) {
             // (a) Tandai selesai, catat tanggal kembali (hari ini) dan denda.
@@ -138,7 +149,17 @@ class LoanController extends Controller
                 'denda' => $denda,
             ]);
 
-            // (b) Buku kembali ke rak, jadi stok bertambah 1
+            // (b) Jika terlambat, buat catatan di tabel dendas supaya
+            // denda bisa dilunasi langsung dari halaman Peminjaman.
+            // Tanpa denda (tepat waktu), tidak perlu catatan apa pun.
+            if ($denda > 0) {
+                $loan->tagihanDenda()->create([
+                    'jumlah' => $denda,
+                    'status' => 'belum_lunas',
+                ]);
+            }
+
+            // (c) Buku kembali ke rak, jadi stok bertambah 1
             $loan->book->increment('stok');
         });
 
@@ -153,5 +174,43 @@ class LoanController extends Controller
 
         // 5. Kembali ke halaman daftar peminjaman dengan pesan sukses
         return back()->with('success', $pesan);
+    }
+
+    /**
+     * Menandai denda milik satu peminjaman sebagai lunas.
+     * Denda tetap dikelola dari halaman Peminjaman, bukan halaman terpisah.
+     */
+    public function bayarDenda(Loan $loan)
+    {
+        // Ambil tagihan denda yang terhubung dengan peminjaman ini.
+        $denda = $loan->tagihanDenda;
+
+        // Peminjaman yang kembali tepat waktu tidak punya tagihan denda.
+        if (! $denda) {
+            return back()->withErrors([
+                'denda' => 'Peminjaman ini tidak memiliki tagihan denda.',
+            ]);
+        }
+
+        // Tolak pembayaran ganda. Halaman di browser bisa saja sudah lama,
+        // misalnya tombol ditekan dua kali.
+        if ($denda->sudahLunas()) {
+            return back()->withErrors([
+                'denda' => 'Denda ini sudah lunas.',
+            ]);
+        }
+
+        // Ubah status dan catat tanggal pembayarannya (hari ini).
+        $denda->update([
+            'status' => 'lunas',
+            'tanggal_bayar' => today()->toDateString(),
+        ]);
+
+        $jumlah = number_format($denda->jumlah, 0, ',', '.');
+
+        return back()->with(
+            'success',
+            'Denda sebesar Rp'.$jumlah.' berhasil dibayar.'
+        );
     }
 }

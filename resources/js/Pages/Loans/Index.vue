@@ -6,9 +6,11 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 // router = alat untuk mengirim permintaan dari kode JavaScript
 import { Link, router } from '@inertiajs/vue3';
 
-// 'loans' diterima dari LoanController@index (peminjaman + anggota + buku)
+// 'loans' dan 'ringkasan' diterima dari LoanController@index.
+// loans berisi peminjaman + anggota + buku + tagihan denda.
 defineProps({
     loans: Object,
+    ringkasan: Object,
 });
 
 // true selama permintaan pengembalian sedang dikirim. Dipakai untuk
@@ -47,6 +49,20 @@ function kembalikan(loan) {
         onFinish: () => { memproses.value = false; },
     });
 }
+
+// Dipanggil saat tombol “Bayar Denda” ditekan. Denda tetap dibayar dari
+// halaman Peminjaman, bukan dari halaman terpisah.
+function bayarDenda(loan) {
+    if (!confirm('Tandai denda peminjaman ini sebagai sudah dibayar?')) {
+        return;
+    }
+
+    router.patch(route('loans.bayar-denda', loan.id), {}, {
+        preserveScroll: true,
+        onStart: () => { memproses.value = true; },
+        onFinish: () => { memproses.value = false; },
+    });
+}
 </script>
 
 <template>
@@ -63,6 +79,27 @@ function kembalikan(loan) {
             <!-- Pesan error dari back()->withErrors(['loan' => …]) -->
             <div v-if="$page.props.errors.loan" class="my-2 text-red-600">
                 {{ $page.props.errors.loan }}
+            </div>
+
+            <!-- Pesan error dari back()->withErrors(['denda' => …]) -->
+            <div v-if="$page.props.errors.denda" class="my-2 text-red-600">
+                {{ $page.props.errors.denda }}
+            </div>
+
+            <!-- Ringkasan total denda, tetap menjadi bagian dari peminjaman -->
+            <div class="my-3 flex flex-wrap gap-4">
+                <div class="rounded-lg border-l-4 border-red-500 bg-white px-4 py-3 shadow-sm">
+                    <div class="text-sm text-gray-500">Denda Belum Lunas</div>
+                    <div class="text-lg font-bold text-red-600">
+                        {{ formatRupiah(ringkasan.total_belum_lunas) }}
+                    </div>
+                </div>
+                <div class="rounded-lg border-l-4 border-green-500 bg-white px-4 py-3 shadow-sm">
+                    <div class="text-sm text-gray-500">Denda Sudah Lunas</div>
+                    <div class="text-lg font-bold text-green-700">
+                        {{ formatRupiah(ringkasan.total_lunas) }}
+                    </div>
+                </div>
             </div>
 
             <div class="my-3">
@@ -84,7 +121,7 @@ function kembalikan(loan) {
                         <th class="border px-3 py-2">Status</th>
                         <!-- Kolom baru: denda keterlambatan -->
                         <th class="border px-3 py-2">Denda</th>
-                        <!-- Kolom baru: tombol untuk memproses pengembalian -->
+                        <!-- Tombol aksi: pengembalian buku atau bayar denda -->
                         <th class="border px-3 py-2">Aksi</th>
                     </tr>
                 </thead>
@@ -128,10 +165,30 @@ function kembalikan(loan) {
                         </td>
                         <td class="border px-3 py-2">
                             <!-- Kasus 1: sudah dikembalikan, tampilkan denda
-                            yang tersimpan di database -->
-                            <span v-if="loan.status === 'dikembalikan'">
-                                {{ formatRupiah(loan.denda) }}
-                            </span>
+                            yang tersimpan di database beserta status bayarnya -->
+                            <template v-if="loan.status === 'dikembalikan'">
+                                <span>{{ formatRupiah(loan.denda) }}</span>
+                                <div
+                                    v-if="loan.tagihan_denda"
+                                    class="text-xs"
+                                >
+                                    <span
+                                        :class="loan.tagihan_denda.status === 'lunas'
+                                            ? 'text-green-700'
+                                            : 'text-red-600'"
+                                    >
+                                        {{ loan.tagihan_denda.status === 'lunas'
+                                            ? 'Lunas'
+                                            : 'Belum Lunas' }}
+                                    </span>
+                                    <span
+                                        v-if="loan.tagihan_denda.status === 'lunas'"
+                                        class="text-gray-500"
+                                    >
+                                        ({{ formatTanggal(loan.tagihan_denda.tanggal_bayar) }})
+                                    </span>
+                                </div>
+                            </template>
                             <!-- Kasus 2: masih dipinjam dan sudah lewat
                             jatuh tempo -->
                             <span
@@ -145,8 +202,7 @@ function kembalikan(loan) {
                             <span v-else>-</span>
                         </td>
                         <td class="border px-3 py-2">
-                            <!-- Tombol hanya muncul untuk peminjaman yang
-                            belum dikembalikan -->
+                            <!-- Tombol untuk peminjaman yang belum dikembalikan -->
                             <button
                                 v-if="loan.status === 'dipinjam'"
                                 type="button"
@@ -155,6 +211,18 @@ function kembalikan(loan) {
                                 @click="kembalikan(loan)"
                             >
                                 Kembalikan
+                            </button>
+                            <!-- Tombol bayar muncul di baris peminjaman yang
+                            dendanya belum lunas -->
+                            <button
+                                v-else-if="loan.tagihan_denda
+                                    && loan.tagihan_denda.status === 'belum_lunas'"
+                                type="button"
+                                :disabled="memproses"
+                                class="text-blue-700 underline"
+                                @click="bayarDenda(loan)"
+                            >
+                                Bayar Denda
                             </button>
                             <span v-else>-</span>
                         </td>
