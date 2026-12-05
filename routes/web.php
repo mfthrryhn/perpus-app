@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\BookController;
+use App\Http\Controllers\LoanController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Foundation\Application;
@@ -39,6 +40,10 @@ Route::middleware('auth')->group(function () {
 
     // Langkah 6: route CRUD anggota (7 route)
     Route::resource('members', MemberController::class);
+
+    // Pertemuan 11: hanya daftar, form, dan simpan peminjaman.
+    // Route edit, update, dan hapus belum dibuat (pengembalian dibahas Pertemuan 12).
+    Route::resource('loans', LoanController::class)->only(['index', 'create', 'store']);
 });
 
 require __DIR__.'/auth.php';

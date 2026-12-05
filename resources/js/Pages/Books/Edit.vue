@@ -2,12 +2,13 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { useForm } from '@inertiajs/vue3';
 
+// 'book' diterima dari BookController@edit, berisi data lama buku ini
 const props = defineProps({
     book: Object,
 });
 
+// Berbeda dari Create.vue: nilai awal form diisi dari props.book, bukan string/angka kosong
 const form = useForm({
-    _method: 'put',
     kode_buku: props.book.kode_buku,
     judul: props.book.judul,
     pengarang: props.book.pengarang,
@@ -17,7 +18,9 @@ const form = useForm({
 });
 
 function submit() {
-    form.post(route('books.update', props.book.id));
+    // form.put() (bukan form.post() seperti pada Create.vue) karena ini operasi Update
+    // route('books.update', props.book.id) merujuk ke method update() pada BookController
+    form.put(route('books.update', props.book.id));
 }
 </script>
 
